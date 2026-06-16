@@ -111,6 +111,7 @@ use futures::prelude::*;
 use futures::stream::FuturesOrdered;
 use tokio_util::sync::CancellationToken;
 use tracing::Instrument;
+use tracing::debug;
 use tracing::error;
 use tracing::field;
 use tracing::info;
@@ -973,6 +974,24 @@ pub(crate) fn build_prompt(
     turn_context: &TurnContext,
     base_instructions: BaseInstructions,
 ) -> Prompt {
+    // When local code generation is configured, append a policy that steers the
+    // cloud model to delegate substantial code writing to the `generate_code`
+    // tool and to apply the returned draft rather than re-emitting code itself.
+    // When it is not configured, the instructions are left untouched so default
+    // behavior is unchanged.
+    let base_instructions = if crate::tools::handlers::local_codegen_configured() {
+        debug!("local code generation policy active: appended to base instructions");
+        BaseInstructions {
+            text: format!(
+                "{}\n\n{}",
+                base_instructions.text,
+                crate::tools::handlers::LOCAL_CODEGEN_POLICY
+            ),
+        }
+    } else {
+        base_instructions
+    };
+
     Prompt {
         input,
         tools: router.model_visible_specs(),
